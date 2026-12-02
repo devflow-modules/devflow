@@ -29,6 +29,7 @@ Authoritative docs for the ApplyFlow product in this monorepo.
 | [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md) | Release level, controls, blockers |
 | [`CLOSED_BETA_RUNBOOK.md`](./CLOSED_BETA_RUNBOOK.md) | Invite, backup, rollback, incidents |
 | [`BACKUP_RESTORE.md`](./BACKUP_RESTORE.md) | Drill + closed-beta cadence |
+| [`LOCAL_ENVIRONMENT.md`](./LOCAL_ENVIRONMENT.md) | Local Docker isolation and test guards |
 | [`PERSISTENCE_V2.md`](./PERSISTENCE_V2.md) | V2 persistence deep reference |
 | [`DATA_LOCALITY.md`](./DATA_LOCALITY.md) | Local vs account inventory (corrected; versioned by checkout/PR) |
 | [`PERSISTENCE_V2_FIRST_PRODUCTION_PILOT_RUNBOOK.md`](./PERSISTENCE_V2_FIRST_PRODUCTION_PILOT_RUNBOOK.md) | Pilot operator depth |
