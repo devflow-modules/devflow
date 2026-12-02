@@ -127,8 +127,18 @@ describe("Preview fail-closed (synthetic, no remote resources)", () => {
     vi.resetModules();
     vi.stubEnv("VERCEL", undefined);
     vi.stubEnv("VERCEL_ENV", undefined);
-    const offVercel = await (await meRoute()).GET();
-    expect(offVercel.status).toBe(200);
+    const offVercelRemote = await (await meRoute()).GET();
+    expect(offVercelRemote.status).toBe(500);
+    await expect(offVercelRemote.json()).resolves.toEqual({ error: "internal_error" });
+    expect(recorded.prisma).toEqual([]);
+
+    vi.resetModules();
+    recorded.prisma.length = 0;
+    vi.stubEnv("DATABASE_URL", "postgresql://applyflow:applyflow_local_dev@127.0.0.1:5434/applyflow");
+    vi.stubEnv("DIRECT_URL", "postgresql://applyflow:applyflow_local_dev@127.0.0.1:5434/applyflow");
+    vi.stubEnv("APPLYFLOW_DB_TARGET", "local");
+    const offVercelLocal = await (await meRoute()).GET();
+    expect(offVercelLocal.status).toBe(200);
     expect(recorded.prisma).toEqual(["construct", "applyFlowAccount.upsert"]);
   });
 
@@ -168,7 +178,10 @@ describe("Preview fail-closed (synthetic, no remote resources)", () => {
     const { applyflowPrisma } = await import("./db");
     expect(() => applyflowPrisma.applyFlowJob).toThrow(/runtime database is disabled/);
     const { resolveApplyFlowRuntimeDbAccess } = await import("./runtime-db-guard");
-    expect(resolveApplyFlowRuntimeDbAccess()).toMatchObject({ allowed: false, targetKind: "missing" });
+    expect(resolveApplyFlowRuntimeDbAccess()).toMatchObject({
+      allowed: false,
+      targetKind: "unknown_remote",
+    });
     expect(recorded.prisma).toEqual([]);
   });
 });

@@ -33,10 +33,14 @@ const useLocalWebServer =
 const LOCAL_DATABASE_URL =
   "postgresql://applyflow:applyflow_local_dev@127.0.0.1:5434/applyflow";
 
-if (!process.env.DATABASE_URL?.trim()) {
-  process.env.DATABASE_URL = LOCAL_DATABASE_URL;
-  process.env.DIRECT_URL = LOCAL_DATABASE_URL;
-}
+process.env.DATABASE_URL = LOCAL_DATABASE_URL;
+process.env.DIRECT_URL = LOCAL_DATABASE_URL;
+process.env.APPLYFLOW_DB_TARGET = "local";
+process.env.APPLYFLOW_THEIRSTACK_ENABLED = "false";
+process.env.THEIRSTACK_API_KEY = "should-not-be-used";
+delete process.env.OPENAI_API_KEY;
+delete process.env.NANGO_SECRET_KEY;
+delete process.env.STRIPE_SECRET_KEY;
 
 // Always pin V2 E2E webServer to isolated local Docker — never inherit remote .env.local.
 // Strip platform markers that fail-close the E2E session route (VERCEL=1 → 404/seed refuse).
@@ -54,6 +58,11 @@ const v2WebServerEnv = {
   APPLYFLOW_DB_TARGET: "local",
   NODE_ENV: "development",
   THEIRSTACK_API_KEY: "should-not-be-used",
+  OPENAI_API_KEY: "",
+  NANGO_SECRET_KEY: "",
+  STRIPE_SECRET_KEY: "",
+  NEXT_PUBLIC_SUPABASE_URL: "",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
   NEXT_PUBLIC_APPLYFLOW_URL: "http://127.0.0.1:3012",
 };
 delete v2WebServerEnv.VERCEL;
