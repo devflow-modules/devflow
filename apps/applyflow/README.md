@@ -2,7 +2,7 @@
 
 Local-first career workflow for discovering opportunities, evaluating fit, prioritizing jobs, preparing applications, and tracking their lifecycle — with optional authenticated V2 cloud persistence for invite-only closed beta.
 
-**Status:** Closed Beta — Invite Only · **Public signup is not approved.** Paid production SaaS is not claimed. Capacity technically approved for **10–50** invitees (not a claim of that many active users).
+**Status:** Closed Beta — Invite Only · **Public signup is not approved.** Paid production SaaS is not claimed. Capacity technically approved for **10–50** invitees (not a claim of that many active users). Checkout, local validation and deployment evidence are separated in [`PROJECT_STATUS.md`](../../docs/applyflow/PROJECT_STATUS.md).
 
 Start here (~3 minutes). Case study: [`docs/applyflow/CASE_STUDY.md`](../../docs/applyflow/CASE_STUDY.md) · Docs index: [`docs/applyflow/README.md`](../../docs/applyflow/README.md).
 
@@ -75,7 +75,7 @@ Aggressive job tools push volume and auto-submit. ApplyFlow separates **recommen
 
 ```text
 Browser
- ├─ Resume / profile (local)
+ ├─ Resume / profile (local, or private account data in canonical V2)
  ├─ Overview · Discover · Opportunities · Applications
  ├─ Local persistence (default)
  └─ V2 API (pilot) → PostgreSQL (tenant-scoped, OCC)
@@ -95,7 +95,7 @@ Next.js App Router · React · TypeScript · Tailwind · Prisma/PostgreSQL (V2) 
 
 ## Privacy model
 
-CV/profile stay in the browser for discovery and matching. Search requests carry filters only — **not** resume text. Provider API keys are server-only. See [`PRIVACY_SECURITY.md`](../../docs/applyflow/PRIVACY_SECURITY.md).
+Discovery and matching do not send CV/profile to discovery providers. In local mode, profile and contacts stay in the browser; in canonical V2 cloud mode, personal APIs persist them as private account data. Search requests carry filters only — **not** resume text. Provider API keys are server-only. See [`PRIVACY_SECURITY.md`](../../docs/applyflow/PRIVACY_SECURITY.md).
 
 ---
 
@@ -117,18 +117,20 @@ Details: [`JOB_DISCOVERY.md`](../../docs/applyflow/JOB_DISCOVERY.md).
 |--|-------------|------------|
 | Auth | Optional for many flows | Required; server-derived account |
 | Jobs / Applications | Browser storage | PostgreSQL, tenant-scoped |
-| Resume / profile | Local | Still local (browser) |
-| Gate | Default | `APPLYFLOW_PERSISTENCE_V2` + `pilotEligible` + activation |
+| Resume / profile / contacts | Browser storage | Private account records, with scoped client caches |
+| Gate | Default | `APPLYFLOW_PERSISTENCE_V2` + server rollout selection + `pilotEligible` + activation |
 
 V2 is a **persistence mode**, not “sync everything.”
+
+Code availability is not proof of shared activation. See the dated [project status and backlog](../../docs/applyflow/PROJECT_STATUS.md) for implementation, validation and deployment distinctions.
 
 ---
 
 ## Quality / testing
 
-Latest cited baseline (**commit `f599ea03`** — UI consolidation; product semantics aligned with prior closed-beta gate):
+Historical portfolio baseline (**commit `f599ea03`** — UI consolidation; product semantics aligned with the prior closed-beta gate). These counts are not a claim about the deployment that is live today. Re-validate after material code changes. See [`TESTING.md`](../../docs/applyflow/TESTING.md).
 
-| Layer | Result |
+| Layer | Result at `f599ea03` |
 |-------|--------|
 | `@devflow/applyflow-core` | 475 passed |
 | ApplyFlow Vitest | 1419 passed (30 skipped) |
@@ -136,7 +138,9 @@ Latest cited baseline (**commit `f599ea03`** — UI consolidation; product seman
 | V2 Playwright E2E | 2 passed (Account A persistence, B isolation, pilot gate, TheirStack off) |
 | Typecheck / lint / build | PASS |
 
-Re-validate after material code changes. See [`TESTING.md`](../../docs/applyflow/TESTING.md).
+A documentation review on 2026-10-21 (checkout `f8b0e100`) ran a narrower Vitest slice: **81 passed** in 15 files. That slice does not replace the baseline above.
+
+The 2026-12-02 consolidation, on `main` `cceb4d45`, ran `@devflow/applyflow-core` (**677 passed**), the extension suite (**149 passed**), app typecheck and app lint. A separate app slice of 7 files (**69 passed**) ran without loading `.env.local`. The official `pnpm --filter applyflow test`, Playwright E2E and anything that opens the database were not run: `apps/applyflow/.env.local` classifies as the production pooler. Those results do not prove the deployed environment. See [`PROJECT_STATUS.md`](../../docs/applyflow/PROJECT_STATUS.md).
 
 ---
 
@@ -154,9 +158,9 @@ Ops: [`CLOSED_BETA_RUNBOOK.md`](../../docs/applyflow/CLOSED_BETA_RUNBOOK.md) · 
 - Local-first privacy boundary (CV not on discovery provider payloads)
 - Multi-provider discovery adapter architecture
 - Deterministic Match Engine (not an LLM)
-- Tenant-scoped V2 persistence + cross-tenant E2E
+- Tenant-scoped V2 persistence (cross-tenant E2E recorded at `f599ea03`)
 - OCC + transactional Application↔Job lifecycle
-- Playwright local / V2 E2E
+- Playwright local / V2 E2E in that historical baseline
 - TheirStack shared-host fail-safe
 - Backup/restore drill + closed-beta release gates
 
@@ -170,7 +174,7 @@ Ops: [`CLOSED_BETA_RUNBOOK.md`](../../docs/applyflow/CLOSED_BETA_RUNBOOK.md) · 
 | TheirStack OFF shared | Avoid multi-instance credit burn without Redis | Richer discovery unavailable on shared hosts |
 | Derived queue / readiness | Fewer entities, clearer Job vs Application | No persisted Shortlist/Preparation |
 | Match ≠ intent | Humans control lifecycle | Extra UI education |
-| Current-state cloud lifecycle | Smaller schema | No server event timeline yet |
+| Cloud lifecycle events | Transitions record account-owned events transactionally | Complete timeline UX and deployment must be verified separately |
 | Explicit Mark Sent | No auto-apply | User must confirm external submit |
 | Provider-specific URLs | Honest contracts | `directApplyUrl` not always available |
 
@@ -235,6 +239,7 @@ Asset index: [`docs/applyflow/assets/README.md`](../../docs/applyflow/assets/REA
 | Doc | Purpose |
 |-----|---------|
 | [`docs/applyflow/README.md`](../../docs/applyflow/README.md) | Index |
+| [`PROJECT_STATUS.md`](../../docs/applyflow/PROJECT_STATUS.md) | Dated status and backlog |
 | [`CASE_STUDY.md`](../../docs/applyflow/CASE_STUDY.md) | Portfolio case study |
 | [`PRODUCT_FLOW.md`](../../docs/applyflow/PRODUCT_FLOW.md) | End-to-end domain flow |
 | [`ARCHITECTURE.md`](../../docs/applyflow/ARCHITECTURE.md) | System design |

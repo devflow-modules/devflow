@@ -8,7 +8,7 @@ ApplyFlow **não clica em Submit**, **não envia** a candidatura e **não avanç
 
 ## Dashboard web (métricas no browser)
 
-Existe uma app **Next.js** em `apps/applyflow` que importa o JSON exportado (ex.: backup completo em **Opções › Histórico**) e mostra métricas, funil e tabela — **sem backend ApplyFlow**, apenas no navegador. Inclui **dados de demo** fictícios para apresentação. Ver `apps/applyflow/README.md` e `docs/applyflow/` (inclui **case study**, roteiro de vídeo, checklist de publicação e posts).
+Existe uma app **Next.js** em `apps/applyflow` que importa o JSON exportado (ex.: backup completo em **Opções › Histórico**) e mostra métricas, funil e tabela. O modo local usa o navegador; o modo V2 opcional usa APIs e persistência por conta. Inclui **dados de demo** fictícios para apresentação. Ver `apps/applyflow/README.md` e `docs/applyflow/`.
 
 ## Conta autenticada (cloud V2)
 
@@ -26,11 +26,13 @@ Com a extensão **ligada** (grant opaco mintado em `/account` → **Ligar extens
 
 Sem grant: modo local (perfil e histórico só no browser), como antes.
 
-A extensão **não** sincroniza contatos nem respostas inbound (módulos do dashboard).
+A extensão tem caminhos de leitura e escrita de contatos via `/api/applyflow/v2/contacts`, condicionados a `contacts:read` / `contacts:write`. Grants legados não ganham essas permissões automaticamente: é necessário reconectar e confirmar os escopos. Respostas inbound continuam fora desse fluxo de sincronização da extensão. Código presente não comprova publicação ou ativação compartilhada.
+
+Em `main` (`cceb4d45`) o pacote é **0.2.1** e o manifesto inclui `https://devflow-applyflow.vercel.app/*`. Em `production` (`3d01ba24`) o pacote permanece **0.2.0**, sem essa permissão de host e sem `scripts/pack-distribution.mjs`. `docs/DISTRIBUTION_READY.md` marca o zip local como pronto e a Chrome Web Store como não enviada. Isso não é publicação.
 
 Matriz completa e isolamento: [`docs/ACCOUNT_CLOUD_SYNC.md`](docs/ACCOUNT_CLOUD_SYNC.md). Publicação / checklist Chrome: `docs/applyflow/ACCOUNT_PERSISTENCE_PUBLICATION_PREP.md`.
 
-**Permissões de host / externally_connectable:** o manifest gerado inclui localhost/`127.0.0.1` (3010/3012) **e** a origem canónica `https://devflow-applyflow.vercel.app` (sem wildcards `*.vercel.app`). Bearer só no service worker (`chrome.storage.session`); content scripts não o recebem.
+**Permissões de host:** build local (`APPLYFLOW_EXTENSION_TARGET` omitido) = `127.0.0.1` / `localhost` nas portas 3010 e 3012. Produção = `https://devflow-applyflow.vercel.app`. Bearer só no service worker (`chrome.storage.session`); content scripts não o recebem.
 
 ## Local-first (modo desligado)
 
@@ -123,7 +125,7 @@ localStorage.removeItem("APPLYFLOW_DEBUG");
 - Burlar login, CAPTCHA ou limitações do LinkedIn.
 - Preencher sem clique seu em **Preencher / Confirmar**, nem campos não visíveis.
 - Clicar em Submit / enviar candidaturas automaticamente.
-- Sincronizar contatos ou respostas inbound.
+- Sincronizar contatos sem os escopos explícitos necessários, ou sincronizar respostas inbound.
 
 ## Answer Bank (Sprint 7.2) — respostas abertas locais
 
