@@ -527,7 +527,7 @@ describe("JobInboxPanel", () => {
   });
 
   it.skipIf(!hasWagmoLocalFixture)(
-    "Pack Wagmo (fixture local): 100 análise atual V2 (Senior documentado) vs 27 snapshot V1; sem 80 do ingest",
+    "Pack Wagmo (fixture local): score 100 sem diluição; decisão inconclusiva por LLM shipped sem evidência; snapshot V1 27; sem 80 do ingest",
     () => {
       const parsed = parseResumeLibrary(JSON.parse(fs.readFileSync(WAGMO_FIXTURE_LIB, "utf8")));
       expect(parsed.ok).toBe(true);
@@ -611,7 +611,7 @@ describe("JobInboxPanel", () => {
       };
 
       const live = presentInboxJobAnalysis(wagmoJob, defaultVariant.profile);
-      expect(live).toMatchObject({ source: "v2", decision: "apply", score: 100 });
+      expect(live).toMatchObject({ source: "v2", decision: "needs_info", score: 100 });
 
       const html = renderToStaticMarkup(
         <JobInboxPanel
@@ -627,7 +627,7 @@ describe("JobInboxPanel", () => {
       expect(html).toContain(APPLICATION_PACK_SNAPSHOT_V1_LABEL);
       expect(html).toContain(
         formatApplicationPackMatchLine({
-          decisionLabel: JOB_MATCH_DECISION_LABELS.apply,
+          decisionLabel: JOB_MATCH_DECISION_LABELS.needs_info,
           score: 100,
           variantName: defaultVariant.name,
         }),

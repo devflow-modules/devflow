@@ -215,6 +215,57 @@ describe("mandatory requirements sprint — extraction & equivalence", () => {
     expect(["apply_high", "apply_normal", "apply_stretch"]).toContain(result.decision);
   });
 
+  it("3b. LLM APIs só no inventário de tech stack não reduz o score nem vira requisito", () => {
+    const base = `
+Senior Software Engineer
+Remote role based in Latin America.
+
+Requirements:
+- React, TypeScript, Node.js
+
+Our Tech Stack: Python · Django · TypeScript · React · GitHub · Linear
+`;
+    const withStackToken = base.replace("GitHub", "LLM APIs · GitHub");
+    const { profile, evidence } = stackEvidenceWithProfile();
+    const before = evaluate(base, evidence, profile);
+    const after = evaluate(withStackToken, evidence, profile);
+    expect(after.matches.some((item) => /llm|embeddings|retrieval/i.test(item.requirement.label))).toBe(false);
+    expect(after.overall).toBe(before.overall);
+    expect(after.decision).toBe(before.decision);
+  });
+
+  it("3c. LLM shipped com artigo indefinido é gate obrigatório e não dilui o score", () => {
+    const base = `
+Senior Software Engineer
+Remote role based in Latin America.
+
+Requirements:
+- React, TypeScript, Node.js
+
+Our Tech Stack: Python · Django · TypeScript · React · GitHub · Linear
+`;
+    const shipped = `
+Senior Software Engineer
+Remote role based in Latin America.
+
+Requirements:
+- React, TypeScript, Node.js
+- You've shipped an LLM-powered feature to production that real users depend on.
+
+Our Tech Stack: Python · Django · TypeScript · React · LLM APIs · GitHub · Linear
+`;
+    const { profile, evidence } = stackEvidenceWithProfile();
+    const before = evaluate(base, evidence, profile);
+    const after = evaluate(shipped, evidence, profile);
+    const llm = after.matches.filter((item) => item.requirement.category === "ai");
+    expect(llm).toHaveLength(1);
+    expect(llm[0]?.requirement.mandatory).toBe(true);
+    expect(llm[0]?.requirement.importance).toBe("fundamental");
+    expect(llm[0]?.status).toBe("unknown");
+    expect(after.overall).toBe(before.overall);
+    expect(after.decision).toBe("needs_info");
+  });
+
   it("3. IA apenas desejável ausente não é eliminatória", () => {
     const { profile, evidence } = stackEvidenceWithProfile();
     const result = evaluate(NICE_AI_ONLY, evidence, profile);
