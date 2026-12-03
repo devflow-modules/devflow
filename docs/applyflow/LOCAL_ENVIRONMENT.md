@@ -14,7 +14,7 @@ Este documento descreve como desenvolver e testar sem abrir o banco de produçã
 - `APPLYFLOW_THEIRSTACK_ENABLED=false`
 - sem chave TheirStack, OpenAI, Nango, Stripe ou Supabase
 
-O fingerprint SHA-256 do host, truncado em 16 hex, é `12ca17b49af22894`. O fingerprint do pooler de produção registrado no código é `3c193d95207920e0`. Não são o mesmo host.
+O host local e o pooler de produção têm fingerprints diferentes. O valor de produção fica somente na constante do guard, não neste documento.
 
 A suíte unitária oficial continua desligando `APPLYFLOW_PERSISTENCE_V2` salvo `APPLYFLOW_F3_5_E2E=1`. Isso evita exigir Postgres em teste puro. O URL efetivo, quando existe, tem de ser local. A persistência V2 é coberta pelo opt-in F3.5, pelos testes `vitest.local-db.config.ts` e pelo Playwright `test:e2e:v2`.
 
@@ -51,7 +51,7 @@ Se o Docker não estiver rodando, suba o Docker Desktop e repita `db:up`. Não a
 | Runner | Origem do URL | Bloqueio |
 | --- | --- | --- |
 | Next.js dev/build | `.env.local`, sem sobrescrever variável já presente no processo | Runtime fora da Vercel só abre Prisma para alvo `safe_local` ou URL ausente |
-| Vitest oficial | carrega `.env.local` e em seguida `assertApplyFlowTestProcessIsolated` | recusa produção, Supabase, remoto, pooler `3c193d95207920e0`, flag TheirStack ligada e chaves de provider |
+| Vitest oficial | carrega `.env.local` e em seguida `assertApplyFlowTestProcessIsolated` | recusa produção, Supabase, remoto, o pooler reconhecido pelo guard, flag TheirStack ligada e chaves de provider |
 | Playwright local e V2 | força `127.0.0.1:5434` no processo e no webServer | TheirStack desligado; V2 só no config `playwright.v2.config.cjs` |
 | `db:migrate` | `--force-local` substitui o URL e recusa marcador remoto em `DATABASE_URL` e `DIRECT_URL` | não imprime a URL |
 | `backup:drill` | ignora `.env.local` remoto e usa o URL local fixo | host fora de localhost falha antes do dump |
@@ -101,7 +101,7 @@ Ambiente: Node `v22.21.1`, pnpm `10.29.3`, Prisma `6.19.2`, Docker Postgres 16 e
 
 A primeira `test:e2e` falhou porque `THEIRSTACK_API_KEY` vazio faz o gate responder `provider_not_configured` (503). O sentinel já usado pelo repositório, `should-not-be-used`, com a flag desligada, responde 403 `provider_not_available` e não chama a API. A segunda execução passou.
 
-A falha da suíte oficial é `job-inbox-panel.test.tsx`: a análise ao vivo esperava score 100 e recebeu 85. O teste não abre banco nem provider. O código de match não foi alterado nesta branch.
+Nessa validação, anterior à correção de matching, `job-inbox-panel.test.tsx` esperava score 100 e recebeu 85. O teste não abre banco nem provider. O código de match não foi alterado nesta branch.
 
 `assert-no-secret-env-files` não foi usado como critério local: ele recusa qualquer `.env*` além de `.env.example`, e o `.env.local` gitignored precisa existir nesta máquina.
 
