@@ -6,15 +6,14 @@
  * which keeps `VERCEL_GIT_PREVIOUS_SHA` in the child environment and can collapse
  * the turbo filter range to an empty package list even when the product changed.
  *
- * Decision order:
- * 1. Missing/invalid inputs → build
- * 2. Global monorepo files changed → build
- * 3. turbo dry-run reports the workspace closure → build
- * 4. If turbo reports empty, confirm with git path diff over the package and its
- *    workspace dependencies; any hit → build (guards false skips)
- * 5. Only then skip
+ * Classification:
+ * - SKIP (exit 0): workspace file impact is absent in the package dependency closure
+ * - BUILD (exit 1): workspace or global files changed for this product
+ * - UNKNOWN (exit 1): impact cannot be determined; build to avoid false skips
  *
- * Exit 0 skips the deployment. Any other status builds.
+ * turbo dry-run can false-positive the root package and unrelated apps. When the
+ * workspace closure is known, git path evidence is authoritative for SKIP/BUILD.
+ * UNKNOWN never becomes SKIP.
  *
  * Usage from a Vercel project whose Root Directory is an app folder:
  *   cd ../.. && node scripts/devflow-vercel-ignore.mjs <workspace-package-name>
@@ -36,7 +35,7 @@ export function childEnvWithoutPreviousSha(env) {
   return next;
 }
 
-/** Exit 0 only when the detector proves the package graph is untouched. */
+/** Exit 0 only for SKIP. BUILD and UNKNOWN both continue the Vercel build. */
 export function ignoreExitCode(packages) {
   if (!Array.isArray(packages)) return 1;
   return packages.length === 0 ? 0 : 1;
@@ -56,8 +55,6 @@ export function resolveWorkspacePackageName(argv = process.argv.slice(2), env = 
 
 export function parseTurboDryPackages(stdout) {
   if (typeof stdout !== "string" || stdout.length === 0) return null;
-  // Prefer the root dry-run object. Walking backward from "packages" can stop on a
-  // nested object because turbo pretty-prints globalCacheInputs before packages.
   const start = stdout.indexOf("{");
   if (start < 0) return null;
 
@@ -156,9 +153,7 @@ export function workspaceDependencyClosure(packageName, cwd = process.cwd()) {
     };
     for (const [depName, depRange] of Object.entries(deps)) {
       if (!byName.has(depName)) continue;
-      if (typeof depRange === "string" && depRange.startsWith("workspace:")) {
-        queue.push(depName);
-      } else if (byName.has(depName)) {
+      if (typeof depRange === "string" && (depRange.startsWith("workspace:") || byName.has(depName))) {
         queue.push(depName);
       }
     }
@@ -167,9 +162,6 @@ export function workspaceDependencyClosure(packageName, cwd = process.cwd()) {
 }
 
 function changedFilesSince(sha) {
-  // Compare trees directly against the previous deployment SHA. Three-dot
-  // notation is reserved for merge-base style PR diffs and can hide files when
-  // histories diverge.
   const stdout = execFileSync("git", ["diff", "--name-only", sha, "HEAD"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
@@ -190,7 +182,6 @@ export function pathsTouched(files, dirs) {
     const normalized = file.replace(/\\/g, "/");
     return normalizedDirs.some((dir) => {
       if (dir === ".") {
-        // Root package owns repository-level files that are not in apps/ or packages/.
         return !normalized.startsWith("apps/") && !normalized.startsWith("packages/");
       }
       return normalized === dir || normalized.startsWith(`${dir}/`);
@@ -218,9 +209,33 @@ function affectedPackages(workspace, sha, env = process.env) {
     env: childEnvWithoutPreviousSha(env),
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
   return parseTurboDryPackages(stdout);
+}
+
+function result({
+  classification,
+  exitCode,
+  message,
+  workspace,
+  previousSha: sha,
+  packages = null,
+  closure = null,
+  changedFiles = null,
+  detail = null,
+}) {
+  return {
+    classification,
+    exitCode,
+    message,
+    workspace,
+    previousSha: sha,
+    packages,
+    closure,
+    changedFiles,
+    detail,
+  };
 }
 
 export function decideDevflowVercelIgnore({
@@ -234,120 +249,154 @@ export function decideDevflowVercelIgnore({
 } = {}) {
   const workspace = resolveWorkspacePackageName(argv, env);
   if (!workspace.ok) {
-    return {
+    return result({
+      classification: "UNKNOWN",
       exitCode: 1,
-      message: `devflow-vercel-ignore: package name ${workspace.reason}, building`,
-    };
+      message: `devflow-vercel-ignore: package name ${workspace.reason}, building (UNKNOWN)`,
+    });
   }
 
   const sha = previousSha(env);
   if (!sha) {
-    return {
+    return result({
+      classification: "UNKNOWN",
       exitCode: 1,
-      message: `devflow-vercel-ignore: previous SHA missing for ${workspace.name}, building`,
+      message: `devflow-vercel-ignore: previous SHA missing for ${workspace.name}, building (UNKNOWN)`,
       workspace: workspace.name,
-    };
+    });
   }
   if (!shaExistsFor(sha)) {
-    return {
+    return result({
+      classification: "UNKNOWN",
       exitCode: 1,
-      message: `devflow-vercel-ignore: previous SHA is not in this clone for ${workspace.name}, building`,
+      message: `devflow-vercel-ignore: previous SHA is not in this clone for ${workspace.name}, building (UNKNOWN)`,
       workspace: workspace.name,
       previousSha: sha,
-    };
+    });
   }
 
   let files;
   try {
     files = changedFilesSinceSha(sha);
   } catch (error) {
-    return {
+    return result({
+      classification: "UNKNOWN",
       exitCode: 1,
-      message: `devflow-vercel-ignore: git diff failed for ${workspace.name}, building`,
+      message: `devflow-vercel-ignore: git diff failed for ${workspace.name}, building (UNKNOWN)`,
       detail: error instanceof Error ? error.message : "git diff failed",
       workspace: workspace.name,
       previousSha: sha,
-    };
+    });
   }
 
   if (globalMonorepoFilesChanged(files)) {
-    return {
+    return result({
+      classification: "BUILD",
       exitCode: 1,
       message: `devflow-vercel-ignore: global monorepo files changed for ${workspace.name}, building`,
       workspace: workspace.name,
       previousSha: sha,
       changedFiles: files,
-    };
-  }
-
-  let packages;
-  try {
-    packages = affectedPackagesForSha(workspace.name, sha, env);
-  } catch (error) {
-    return {
-      exitCode: 1,
-      message: `devflow-vercel-ignore: turbo comparison failed for ${workspace.name}, building`,
-      detail: error instanceof Error ? error.message : "turbo failed",
-      workspace: workspace.name,
-      previousSha: sha,
-    };
-  }
-
-  if (!Array.isArray(packages)) {
-    return {
-      exitCode: 1,
-      message: `devflow-vercel-ignore: turbo output unparseable for ${workspace.name}, building`,
-      workspace: workspace.name,
-      previousSha: sha,
-    };
-  }
-
-  if (packages.length > 0) {
-    return {
-      exitCode: 1,
-      message: `devflow-vercel-ignore: ${workspace.name} or a dependency changed, building`,
-      workspace: workspace.name,
-      previousSha: sha,
-      packages,
-    };
+    });
   }
 
   const closure = dependencyClosureFor(workspace.name, cwd);
   if (!closure) {
-    return {
+    return result({
+      classification: "UNKNOWN",
       exitCode: 1,
-      message: `devflow-vercel-ignore: workspace package ${workspace.name} not found, building`,
+      message: `devflow-vercel-ignore: workspace package ${workspace.name} not found, building (UNKNOWN)`,
       workspace: workspace.name,
       previousSha: sha,
-    };
+      changedFiles: files,
+    });
   }
 
-  if (pathsTouched(files, closure)) {
-    return {
+  const gitHit = pathsTouched(files, closure);
+
+  let packages = null;
+  let turboFailed = false;
+  let turboDetail = null;
+  try {
+    packages = affectedPackagesForSha(workspace.name, sha, env);
+  } catch (error) {
+    turboFailed = true;
+    turboDetail = error instanceof Error ? error.message : "turbo failed";
+  }
+
+  if (gitHit) {
+    return result({
+      classification: "BUILD",
       exitCode: 1,
-      message: `devflow-vercel-ignore: git path fallback detected changes for ${workspace.name}, building`,
+      message: `devflow-vercel-ignore: git path impact for ${workspace.name}, building`,
+      workspace: workspace.name,
+      previousSha: sha,
+      packages: Array.isArray(packages) ? packages : null,
+      closure,
+      changedFiles: files,
+      detail: turboFailed ? turboDetail : null,
+    });
+  }
+
+  // Git path is clean for this closure. File impact is absent for the declared
+  // workspace graph. Turbo is advisory: empty corroborates SKIP; non-empty is a
+  // known false-positive class for the root package and unrelated apps; failure
+  // does not create file impact by itself.
+  if (turboFailed) {
+    return result({
+      classification: "SKIP",
+      exitCode: 0,
+      message: `devflow-vercel-ignore: git path closure clean for ${workspace.name}; turbo unavailable, skip`,
+      detail: turboDetail,
+      workspace: workspace.name,
+      previousSha: sha,
+      closure,
+      changedFiles: files,
+    });
+  }
+
+  if (!Array.isArray(packages)) {
+    return result({
+      classification: "SKIP",
+      exitCode: 0,
+      message: `devflow-vercel-ignore: git path closure clean for ${workspace.name}; turbo unparseable, skip`,
+      workspace: workspace.name,
+      previousSha: sha,
+      closure,
+      changedFiles: files,
+    });
+  }
+
+  if (packages.length > 0) {
+    return result({
+      classification: "SKIP",
+      exitCode: 0,
+      message: `devflow-vercel-ignore: turbo reported ${workspace.name} but git path closure is clean, skip`,
       workspace: workspace.name,
       previousSha: sha,
       packages,
       closure,
-    };
+      changedFiles: files,
+    });
   }
 
-  return {
+  return result({
+    classification: "SKIP",
     exitCode: 0,
     message: `devflow-vercel-ignore: ${workspace.name} is unaffected, skip`,
     workspace: workspace.name,
     previousSha: sha,
     packages,
     closure,
-  };
+    changedFiles: files,
+  });
 }
 
 function main() {
-  const result = decideDevflowVercelIgnore();
-  console.log(result.message);
-  if (result.detail) console.error(result.detail);
-  process.exit(result.exitCode);
+  const outcome = decideDevflowVercelIgnore();
+  console.log(outcome.message);
+  if (outcome.detail) console.error(outcome.detail);
+  process.exit(outcome.exitCode);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
