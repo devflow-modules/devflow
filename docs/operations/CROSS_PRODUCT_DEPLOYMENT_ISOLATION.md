@@ -43,16 +43,35 @@ Package names:
 - Financeiro: `@devflow/app-financeiro`
 - Portal: `devflow`
 
-Behavior:
+### Classification
 
-- Unsets `VERCEL_GIT_PREVIOUS_SHA` and `TURBO_FORCE` for the child turbo process.
-- Builds when `pnpm-lock.yaml`, `pnpm-workspace.yaml`, root `package.json`, or `turbo.json` changed.
-- Compares with `turbo run build --filter=<package>...[<previous-sha>] --dry=json`.
-- If turbo reports an empty package list, confirms with `git diff --name-only <previous>...HEAD` over the package directory and its workspace dependency closure. Any hit builds.
-- Skips only when turbo is empty and the git path fallback is also clean.
-- Builds when the previous SHA is missing, absent from the clone, turbo fails, turbo output is unparseable, or the package name is missing/invalid.
+| Class | Exit | Meaning |
+|---|---|---|
+| `SKIP` | 0 | Workspace file impact absent in the package dependency closure |
+| `BUILD` | ≠0 | Global files or closure paths changed |
+| `UNKNOWN` | ≠0 | Impact cannot be determined (missing SHA, missing package, git failure) |
 
-This detector does not change Production Branch, feature flags, databases, or provider credentials.
+`UNKNOWN` never becomes `SKIP`.
+
+### Decision order
+
+1. Invalid/missing package or previous SHA → `UNKNOWN` / build
+2. Global monorepo files (`pnpm-lock.yaml`, `pnpm-workspace.yaml`, root `package.json`, `turbo.json`) → `BUILD`
+3. Resolve workspace dependency closure; missing package → `UNKNOWN` / build
+4. `git diff --name-only <previous> HEAD` over the closure → if hit, `BUILD`
+5. turbo dry-run is advisory. When the git closure is clean:
+   - empty turbo → `SKIP`
+   - turbo reports the package anyway → `SKIP` (documented turbo false-positive override)
+   - turbo unavailable/unparseable → `SKIP` only because git already proved the closure is clean
+
+### Documented turbo false positives
+
+Turbo 2.8 dry-run with `--filter=<pkg>...[<sha>]` can report:
+
+- root package `devflow` when only `apps/*` files changed
+- `applyflow` when only an unrelated shared package such as `billing-core` changed
+
+These are tool limitations. The detector overrides them with the git path closure so they do not force unnecessary builds, without converting true `UNKNOWN` cases into skips.
 
 ## Proposed remote commands (authorization required)
 
@@ -64,7 +83,7 @@ WhatsApp:
 cd ../.. && node scripts/devflow-vercel-ignore.mjs @devflow/app-whatsapp-platform
 ```
 
-Also set `enableAffectedProjectsDeployments: true` as defense in depth after the script is on the branch that Production builds from.
+Also set `enableAffectedProjectsDeployments: true` as defense in depth after the script is on the branch that Production builds from. Native skip and Ignored Build Step are complementary: native skip can avoid creating some deployments; the ignore command cancels a deployment that already entered `BUILDING`.
 
 Financeiro:
 
@@ -72,27 +91,68 @@ Financeiro:
 cd ../.. && node scripts/devflow-vercel-ignore.mjs @devflow/app-financeiro
 ```
 
-Portal (optional, once validated):
+Portal:
 
 ```text
 node scripts/devflow-vercel-ignore.mjs devflow
 ```
 
+Root Directory is `.`, so the portal command does not need `cd ../..`.
+
+ApplyFlow: keep the existing remote command and wrapper unless a later change intentionally migrates it to the shared entrypoint.
+
 Rollback for WhatsApp / Financeiro: restore Ignored Build Step to the previous value (`exit 1`) only if a false skip blocks a required production fix. Prefer fixing the detector over returning to always-build.
+
+## Production drift (read-only snapshot)
+
+| Project | Active Production SHA | Branch | Notes |
+|---|---|---|---|
+| WhatsApp | `cceb4d45` | `main` | Already at current `origin/main` tip |
+| ApplyFlow | `3d01ba24` | `production` | Divergent by policy; merge to `main` must not move it |
+| Portal | `4eb977b1` | `main` | **Behind** `origin/main` by dozens of commits / ~145 files |
+| Financeiro | `4eb977b1` | `main` | **Behind** `origin/main` by the same accumulated main tip |
+
+A Production build of Portal or Financeiro from current `main` is not a no-op redeploy. It would publish the accumulated delta since `4eb977b1`.
 
 ## Bootstrap safety
 
-The governance commit that only adds `scripts/devflow-vercel-ignore*.mjs` and this document does not change WhatsApp application source. With the current remote `exit 1`, merging that commit to `main` can still publish WhatsApp Production once.
+The governance commit that only adds the detector and this document does not change WhatsApp application source. With the current remote `exit 1`, merging that commit to `main` still builds WhatsApp, and can also Production-build Portal/Financeiro with accumulated drift.
 
-Safer activation order:
+### Supported temporary protection (no new script required)
 
-1. Land the versioned script on `main` (accept one low-risk WhatsApp redeploy of unchanged app code, or schedule a maintenance window).
-2. Change the WhatsApp Ignored Build Step to the shared script command.
-3. Enable affected-project deployments on WhatsApp.
-4. Confirm the next ApplyFlow-only preview/production candidate cancels WhatsApp with exit code 0.
-5. Only then merge ApplyFlow PRs that must not publish WhatsApp.
+Set Ignored Build Step to the Vercel “Don’t build anything” equivalent:
 
-Do not point the remote ignore command at a script path that does not yet exist on the Production Branch tip. A missing script must build, not skip.
+```text
+exit 0
+```
+
+Semantics: the deployment may still be created, enters `BUILDING`, runs the ignore command, exits `0`, and is set to `CANCELED`. The Production alias does not move.
+
+This command is autocontained and does not depend on files from the governance commit.
+
+Alternatives considered:
+
+| Option | Verdict |
+|---|---|
+| Temporary `exit 0` ignore | **Preferred** for bootstrap; reversible; cancels builds without pausing the project |
+| Pause project | Blocks all new deployments including Preview; heavier; valid emergency brake |
+| Native affected projects only | Insufficient alone while ignore remains `exit 1` |
+| `git.deploymentEnabled: false` in `vercel.json` | Requires the file on the SHA being built; not safe as the first protection before governance lands |
+| Point ignore at the new script before it exists on `main` | Forbidden; missing script must not skip |
+
+### Activation sequence (authorization required; do not auto-run)
+
+1. Snapshot current ignore / affected / production target SHA for each project.
+2. Confirm no intentional Production publishes are in flight.
+3. Set WhatsApp, Financeiro, and Portal Ignored Build Step to `exit 0`.
+4. Verify the next git delivery for those projects cancels with ignore exit 0.
+5. Merge the governance PR to `main` under that protection.
+6. Confirm `scripts/devflow-vercel-ignore.mjs` exists on the merged SHA.
+7. Switch WhatsApp and Financeiro ignore commands to the shared script; enable WhatsApp affected-project deployments.
+8. Keep Portal on `exit 0` or switch to the shared detector only after an explicit Portal production-publish decision (accumulated drift).
+9. Controlled ApplyFlow-only preview: WhatsApp/Financeiro must cancel; ApplyFlow may build.
+10. Controlled positive test per product on a non-production path before removing temporary Portal protection.
+11. Only then resume ApplyFlow PR integration (`#303` → `#304` → `#305`).
 
 ## Local validation
 
@@ -109,4 +169,4 @@ node scripts/devflow-vercel-ignore.mjs @devflow/app-whatsapp-platform
 echo $LASTEXITCODE
 ```
 
-Exit `0` means skip. Exit `1` means build.
+Exit `0` means skip. Exit `1` means build (`BUILD` or `UNKNOWN`).
