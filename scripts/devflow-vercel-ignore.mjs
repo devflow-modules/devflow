@@ -56,15 +56,46 @@ export function resolveWorkspacePackageName(argv = process.argv.slice(2), env = 
 
 export function parseTurboDryPackages(stdout) {
   if (typeof stdout !== "string" || stdout.length === 0) return null;
-  const marker = stdout.lastIndexOf('{"packages"');
-  const start = marker >= 0 ? marker : stdout.lastIndexOf("{");
-  if (start < 0) return null;
-  try {
-    const parsed = JSON.parse(stdout.slice(start));
-    return Array.isArray(parsed.packages) ? parsed.packages : null;
-  } catch {
-    return null;
+  const packagesKey = stdout.lastIndexOf('"packages"');
+  if (packagesKey < 0) return null;
+
+  let start = packagesKey;
+  while (start > 0 && stdout[start] !== "{") start -= 1;
+  if (stdout[start] !== "{") return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < stdout.length; i += 1) {
+    const ch = stdout[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === "\"") {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === "\"") {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          const parsed = JSON.parse(stdout.slice(start, i + 1));
+          return Array.isArray(parsed.packages) ? parsed.packages : null;
+        } catch {
+          return null;
+        }
+      }
+    }
   }
+  return null;
 }
 
 function previousSha(env = process.env) {

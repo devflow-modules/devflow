@@ -32,8 +32,10 @@ test("skips only when the affected package list is empty", () => {
 });
 
 test("parses turbo dry JSON even when logs precede the payload", () => {
-  const stdout = '• turbo 2.8.17\n{"packages":["applyflow"],"tasks":[]}';
-  assert.deepEqual(parseTurboDryPackages(stdout), ["applyflow"]);
+  const compact = '• turbo 2.8.17\n{"packages":["applyflow"],"tasks":[]}';
+  const pretty = '• turbo 2.8.17\n{\n  "packages": [],\n  "tasks": []\n}\n';
+  assert.deepEqual(parseTurboDryPackages(compact), ["applyflow"]);
+  assert.deepEqual(parseTurboDryPackages(pretty), []);
   assert.equal(parseTurboDryPackages("not json"), null);
 });
 
