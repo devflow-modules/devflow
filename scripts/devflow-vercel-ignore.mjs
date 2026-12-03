@@ -56,12 +56,10 @@ export function resolveWorkspacePackageName(argv = process.argv.slice(2), env = 
 
 export function parseTurboDryPackages(stdout) {
   if (typeof stdout !== "string" || stdout.length === 0) return null;
-  const packagesKey = stdout.lastIndexOf('"packages"');
-  if (packagesKey < 0) return null;
-
-  let start = packagesKey;
-  while (start > 0 && stdout[start] !== "{") start -= 1;
-  if (stdout[start] !== "{") return null;
+  // Prefer the root dry-run object. Walking backward from "packages" can stop on a
+  // nested object because turbo pretty-prints globalCacheInputs before packages.
+  const start = stdout.indexOf("{");
+  if (start < 0) return null;
 
   let depth = 0;
   let inString = false;
