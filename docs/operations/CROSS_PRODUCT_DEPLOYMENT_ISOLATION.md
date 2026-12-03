@@ -46,9 +46,11 @@ Package names:
 Behavior:
 
 - Unsets `VERCEL_GIT_PREVIOUS_SHA` and `TURBO_FORCE` for the child turbo process.
+- Builds when `pnpm-lock.yaml`, `pnpm-workspace.yaml`, root `package.json`, or `turbo.json` changed.
 - Compares with `turbo run build --filter=<package>...[<previous-sha>] --dry=json`.
-- Skips only when the affected package list is an empty array.
-- Builds when the previous SHA is missing, absent from the clone, turbo fails, or the package name is missing/invalid.
+- If turbo reports an empty package list, confirms with `git diff --name-only <previous>...HEAD` over the package directory and its workspace dependency closure. Any hit builds.
+- Skips only when turbo is empty and the git path fallback is also clean.
+- Builds when the previous SHA is missing, absent from the clone, turbo fails, turbo output is unparseable, or the package name is missing/invalid.
 
 This detector does not change Production Branch, feature flags, databases, or provider credentials.
 
