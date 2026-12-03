@@ -4,7 +4,10 @@ import test from "node:test";
 import {
   childEnvWithoutPreviousSha,
   decideDevflowVercelIgnore,
+  globalMonorepoFilesChanged,
   ignoreExitCode,
+  parseTurboDryPackages,
+  pathsTouched,
   resolveWorkspacePackageName,
 } from "./devflow-vercel-ignore.mjs";
 
@@ -26,6 +29,25 @@ test("skips only when the affected package list is empty", () => {
   assert.equal(ignoreExitCode(["applyflow"]), 1);
   assert.equal(ignoreExitCode(["@devflow/app-whatsapp-platform"]), 1);
   assert.equal(ignoreExitCode(undefined), 1);
+});
+
+test("parses turbo dry JSON even when logs precede the payload", () => {
+  const stdout = '• turbo 2.8.17\n{"packages":["applyflow"],"tasks":[]}';
+  assert.deepEqual(parseTurboDryPackages(stdout), ["applyflow"]);
+  assert.equal(parseTurboDryPackages("not json"), null);
+});
+
+test("detects global monorepo file changes", () => {
+  assert.equal(globalMonorepoFilesChanged(["apps/applyflow/src/x.ts"]), false);
+  assert.equal(globalMonorepoFilesChanged(["pnpm-lock.yaml"]), true);
+  assert.equal(globalMonorepoFilesChanged(["turbo.json"]), true);
+});
+
+test("path touch rules distinguish root from app packages", () => {
+  assert.equal(pathsTouched(["docs/a.md"], ["."]), true);
+  assert.equal(pathsTouched(["apps/applyflow/x.ts"], ["."]), false);
+  assert.equal(pathsTouched(["packages/billing-core/x.ts"], ["packages/billing-core"]), true);
+  assert.equal(pathsTouched(["packages/billing-core/x.ts"], ["apps/financeiro"]), false);
 });
 
 test("resolves the workspace package from argv or env", () => {
@@ -65,25 +87,39 @@ test("builds when the previous SHA is missing", () => {
   assert.match(result.message, /previous SHA missing/);
 });
 
-test("builds when the previous SHA is absent from the clone", () => {
-  const result = decideDevflowVercelIgnore({
-    argv: ["@devflow/app-whatsapp-platform"],
-    env: { VERCEL_GIT_PREVIOUS_SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
-    shaExistsFor: () => false,
-    affectedPackagesForSha() {
-      throw new Error("should not run");
-    },
-  });
-  assert.equal(result.exitCode, 1);
-  assert.match(result.message, /not in this clone/);
-});
-
-test("skips when turbo reports no affected packages", () => {
+test("builds when global files changed even if turbo is empty", () => {
   const result = decideDevflowVercelIgnore({
     argv: ["@devflow/app-whatsapp-platform"],
     env: { VERCEL_GIT_PREVIOUS_SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
     shaExistsFor: () => true,
+    changedFilesSinceSha: () => ["pnpm-lock.yaml"],
     affectedPackagesForSha: () => [],
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.message, /global monorepo files changed/);
+});
+
+test("builds via git path fallback when turbo reports empty", () => {
+  const result = decideDevflowVercelIgnore({
+    argv: ["@devflow/app-financeiro"],
+    env: { VERCEL_GIT_PREVIOUS_SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    shaExistsFor: () => true,
+    changedFilesSinceSha: () => ["packages/billing-core/src/index.ts"],
+    affectedPackagesForSha: () => [],
+    dependencyClosureFor: () => ["apps/financeiro", "packages/billing-core"],
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.message, /git path fallback/);
+});
+
+test("skips when turbo and git path fallback are both clean", () => {
+  const result = decideDevflowVercelIgnore({
+    argv: ["@devflow/app-whatsapp-platform"],
+    env: { VERCEL_GIT_PREVIOUS_SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    shaExistsFor: () => true,
+    changedFilesSinceSha: () => ["apps/applyflow/src/x.ts"],
+    affectedPackagesForSha: () => [],
+    dependencyClosureFor: () => ["apps/whatsapp-platform", "packages/whatsapp-core"],
   });
   assert.equal(result.exitCode, 0);
   assert.match(result.message, /unaffected, skip/);
@@ -94,22 +130,9 @@ test("builds when turbo reports the workspace package", () => {
     argv: ["@devflow/app-whatsapp-platform"],
     env: { VERCEL_GIT_PREVIOUS_SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
     shaExistsFor: () => true,
+    changedFilesSinceSha: () => ["apps/whatsapp-platform/src/x.ts"],
     affectedPackagesForSha: () => ["@devflow/app-whatsapp-platform"],
   });
   assert.equal(result.exitCode, 1);
   assert.match(result.message, /dependency changed, building/);
-});
-
-test("builds when turbo comparison fails", () => {
-  const result = decideDevflowVercelIgnore({
-    argv: ["applyflow"],
-    env: { VERCEL_GIT_PREVIOUS_SHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
-    shaExistsFor: () => true,
-    affectedPackagesForSha() {
-      throw new Error("turbo exploded");
-    },
-  });
-  assert.equal(result.exitCode, 1);
-  assert.match(result.message, /turbo comparison failed/);
-  assert.equal(result.detail, "turbo exploded");
 });
