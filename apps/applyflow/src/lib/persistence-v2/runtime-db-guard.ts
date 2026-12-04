@@ -7,7 +7,8 @@ import { classifyApplyFlowDbTarget, type ApplyFlowDbTargetEnv, type ApplyFlowDbT
  * Only Vercel Production may open the runtime database. Preview, Development and any Vercel
  * runtime without a recognised environment are denied regardless of the configured target:
  * no Preview database identity is registered, so no Preview target can be verified.
- * Off Vercel (local dev, CI) behaviour is unchanged.
+ * Off Vercel, only a safe local database or a missing URL may open Prisma.
+ * Production, other Supabase hosts and unknown remotes are denied before a client is built.
  */
 export type ApplyFlowRuntimeDbEnv = ApplyFlowDbTargetEnv & {
   VERCEL?: string;
@@ -15,10 +16,10 @@ export type ApplyFlowRuntimeDbEnv = ApplyFlowDbTargetEnv & {
 };
 
 export type ApplyFlowRuntimeDbAccess =
-  | { allowed: true; reason: "vercel_production" | "off_vercel" }
+  | { allowed: true; reason: "vercel_production" | "off_vercel_local" | "off_vercel_unconfigured" }
   | {
       allowed: false;
-      reason: "vercel_non_production" | "vercel_environment_unrecognised";
+      reason: "vercel_non_production" | "vercel_environment_unrecognised" | "off_vercel_remote_database";
       vercelEnv: string;
       targetKind: ApplyFlowDbTargetKind;
     };
@@ -28,7 +29,17 @@ export function resolveApplyFlowRuntimeDbAccess(
 ): ApplyFlowRuntimeDbAccess {
   const vercelEnv = env.VERCEL_ENV?.trim() ?? "";
   const onVercel = env.VERCEL === "1" || vercelEnv.length > 0;
-  if (!onVercel) return { allowed: true, reason: "off_vercel" };
+  if (!onVercel) {
+    const targetKind = classifyApplyFlowDbTarget(env).kind;
+    if (targetKind === "safe_local") return { allowed: true, reason: "off_vercel_local" };
+    if (targetKind === "missing") return { allowed: true, reason: "off_vercel_unconfigured" };
+    return {
+      allowed: false,
+      reason: "off_vercel_remote_database",
+      vercelEnv: "off",
+      targetKind,
+    };
+  }
   if (vercelEnv === "production") return { allowed: true, reason: "vercel_production" };
   return {
     allowed: false,

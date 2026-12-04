@@ -18,10 +18,25 @@ describe("resolveApplyFlowRuntimeDbAccess", () => {
     });
   });
 
-  it("keeps local and CI runtimes unchanged", () => {
+  it("allows an explicit local database off Vercel and refuses a remote one before connect", () => {
     expect(resolveApplyFlowRuntimeDbAccess({ DATABASE_URL: "postgresql://ci:ci@localhost:5434/applyflow" })).toEqual({
       allowed: true,
-      reason: "off_vercel",
+      reason: "off_vercel_local",
+    });
+    expect(resolveApplyFlowRuntimeDbAccess({})).toEqual({
+      allowed: true,
+      reason: "off_vercel_unconfigured",
+    });
+    expect(resolveApplyFlowRuntimeDbAccess({ DATABASE_URL: SYNTHETIC_PRODUCTION_POOLER })).toEqual({
+      allowed: false,
+      reason: "off_vercel_remote_database",
+      vercelEnv: "off",
+      targetKind: "production",
+    });
+    expect(resolveApplyFlowRuntimeDbAccess({ DATABASE_URL: SYNTHETIC_REMOTE })).toMatchObject({
+      allowed: false,
+      reason: "off_vercel_remote_database",
+      targetKind: "unknown_remote",
     });
   });
 

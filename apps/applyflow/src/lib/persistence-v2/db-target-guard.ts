@@ -114,6 +114,12 @@ export function classifyApplyFlowDbTarget(
   const dbName = dbNameOf(resolved.DATABASE_URL);
 
   if (dbHost === "missing") {
+    if (directHost !== "missing") {
+      return classifyApplyFlowDbTarget({
+        ...resolved,
+        DATABASE_URL: resolved.DIRECT_URL,
+      });
+    }
     return {
       kind: "missing",
       allowedForDestructiveTests: false,

@@ -6,7 +6,7 @@ Authoritative docs for the ApplyFlow product in this monorepo.
 
 **Current release:** invite-only **10–50 user closed beta**. Public signup **not** approved.
 
-**Current implementation review and action backlog:** [`PROJECT_STATUS.md`](./PROJECT_STATUS.md) (2026-12-02; SHAs of `main` and `production`, local validation, and historical deployment evidence kept separate).
+**Current implementation review and action backlog:** [`PROJECT_STATUS.md`](./PROJECT_STATUS.md) (2026-12-04; SHAs of `main` and `production`, integrated patches on `main`, and Production ApplyFlow still unpublished for those patches).
 
 ## Public / portfolio
 
@@ -31,7 +31,8 @@ Authoritative docs for the ApplyFlow product in this monorepo.
 | [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md) | Release level, controls, blockers |
 | [`CLOSED_BETA_RUNBOOK.md`](./CLOSED_BETA_RUNBOOK.md) | Invite, backup, rollback, incidents |
 | [`BACKUP_RESTORE.md`](./BACKUP_RESTORE.md) | Drill + closed-beta cadence |
-| `LOCAL_ENVIRONMENT.md` | Proposto pelo PR de isolamento. Este PR documental não adiciona o arquivo. |
+| [`LOCAL_ENVIRONMENT.md`](./LOCAL_ENVIRONMENT.md) | Local Docker isolation and test guards |
+| [`../operations/CROSS_PRODUCT_DEPLOYMENT_ISOLATION.md`](../operations/CROSS_PRODUCT_DEPLOYMENT_ISOLATION.md) | Monorepo deployment isolation governance |
 | [`PERSISTENCE_V2.md`](./PERSISTENCE_V2.md) | V2 persistence deep reference |
 | [`DATA_LOCALITY.md`](./DATA_LOCALITY.md) | Local vs account inventory (corrected; versioned by checkout/PR) |
 | [`PERSISTENCE_V2_FIRST_PRODUCTION_PILOT_RUNBOOK.md`](./PERSISTENCE_V2_FIRST_PRODUCTION_PILOT_RUNBOOK.md) | Pilot operator depth |
