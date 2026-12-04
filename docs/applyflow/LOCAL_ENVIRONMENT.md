@@ -1,6 +1,6 @@
 # ApplyFlow — ambiente local isolado
 
-Revisão em **2026-12-02** na branch `fix/applyflow-local-environment-isolation`, baseada em `main` `cceb4d4542fe3d822ca197153ba7de7c649463df`.
+Revisão em **2026-12-04**. Incluído no release candidate `release/applyflow-security-matching-baseline-production` (base `production` + patch #303).
 
 Este documento descreve como desenvolver e testar sem abrir o banco de produção e sem chamar providers pagos. Não autoriza deploy, convite de coorte nem publicação da extensão.
 
