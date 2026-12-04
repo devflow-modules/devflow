@@ -9,7 +9,7 @@ Esta página descreve o **release candidate** composto a partir de `origin/produ
 | Linha | SHA | Nota |
 | --- | --- | --- |
 | Base `origin/production` | `3d01ba24fe514abf9bda60b77f669484240e42c3` | Deploy Production ativo conhecido |
-| Release candidate (esta branch) | *(SHA do tip local após composição)* | Ver `git rev-parse HEAD` no momento da validação |
+| Release candidate (esta branch) | ca9dca3612ec9405063b8cbb34ee96f780ea8215 | Ver `git rev-parse HEAD` no momento da validação |
 | `origin/main` (referência) | `782b3eaf88e77cc3036e86d22aad1b47475e1c8d` | Patches já integrados em main; RC não é merge integral de main |
 
 Patches incorporados no candidato (cherry-pick / docs RC):
