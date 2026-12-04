@@ -960,7 +960,7 @@ export function JobInboxPanel({
   const [decisionFilter, setDecisionFilter] = useState<JobMatchDecision | "all">("all");
   const [sourceFilter, setSourceFilter] = useState<ApplyFlowJobSource | "all">("all");
   const queueFiltersHydrated = useRef(false);
-  const skipNextFilterPersist = useRef(false);
+  const [queueNavReady, setQueueNavReady] = useState(false);
   const pendingAnchorRef = useRef<string | null>(null);
 
   const queueCounts = useMemo(() => countOpportunityQueueViews(jobs), [jobs]);
@@ -980,10 +980,12 @@ export function JobInboxPanel({
     if (focus !== "queue" || queueFiltersHydrated.current) return;
     queueFiltersHydrated.current = true;
     const saved = readOpportunityQueueNavState();
+    // Commit readiness together with the restored filters. A ref flips during the
+    // initial effect, before those filters render, including StrictMode replay.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot session navigation hydrate
+    setQueueNavReady(true);
     if (!saved) return;
-    skipNextFilterPersist.current = true;
     // Session restore after mount — avoid SSR/client filter mismatch on first paint.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional one-shot sessionStorage hydrate
     setQueueView(saved.view);
     setQueueSort(saved.sort);
     setDecisionFilter(saved.decision);
@@ -992,21 +994,17 @@ export function JobInboxPanel({
   }, [focus]);
 
   useEffect(() => {
-    if (focus !== "queue" || !queueFiltersHydrated.current) return;
-    if (skipNextFilterPersist.current) {
-      skipNextFilterPersist.current = false;
-      return;
-    }
+    if (focus !== "queue" || !queueNavReady) return;
     saveOpportunityQueueFilters({
       view: queueView,
       sort: queueSort,
       decision: decisionFilter,
       source: sourceFilter,
     });
-  }, [focus, queueView, queueSort, decisionFilter, sourceFilter]);
+  }, [focus, queueNavReady, queueView, queueSort, decisionFilter, sourceFilter]);
 
   useEffect(() => {
-    if (focus !== "queue" || !queueFiltersHydrated.current) return;
+    if (focus !== "queue" || !queueNavReady) return;
     const anchorId = pendingAnchorRef.current;
     if (!anchorId) return;
 
@@ -1082,7 +1080,7 @@ export function JobInboxPanel({
       window.removeEventListener("pointerdown", noteUserInteraction, true);
       window.removeEventListener("keydown", noteUserInteraction, true);
     };
-  }, [focus, visibleJobs, queueView, queueSort, decisionFilter, sourceFilter]);
+  }, [focus, queueNavReady, visibleJobs, queueView, queueSort, decisionFilter, sourceFilter]);
 
   const emptyMessage =
     visibleJobs.length === 0

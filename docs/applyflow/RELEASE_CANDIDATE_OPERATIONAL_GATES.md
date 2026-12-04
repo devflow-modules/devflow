@@ -222,3 +222,24 @@ Parar stack (quando apropriado): `npx supabase@2.65.3 stop` no workdir isolado. 
 - **Merge / publicação / smoke / beta:** **NO-GO** — pendentes: auth hospedada, política de restore com PII, smoke remoto
 
 RC funcional `909f3d2f` preservado; mutações apenas no Supabase local (contas e registros sintéticos, grant de pilot local); nenhum ambiente Production alterado.
+
+
+## Correção direcionada do retorno de foco
+
+A classificação anterior como somente E2E instável foi revisada após reprodução local: com CPU Chromium 4x mais lenta, 2/3 execuções focaram a CTA stretch antes de aplicar o filtro salvo apply. Quando o filtro removeu a vaga, o foco passou ao body. Trata-se de corrida funcional pré-existente de hidratação; as falhas operacionais interrompidas anteriores continuam separadas.
+
+A prontidão de navegação agora é estado React confirmado junto dos filtros, em vez de ref alterada antes do render. Persistência de filtros e restauração de foco aguardam esse commit. Isso impede que efeitos iniciais/StrictMode sobrescrevam o snapshot salvo ou consumam a âncora contra a lista anterior. Teste E2E reduz CPU e verifica que a CTA escondida nunca recebe foco; não aumenta timeout nem adiciona retries.
+
+Validação local: baseline normal 6/6; diagnóstico anterior à correção 2 falhas/3; após correção 9/9 E2E (três cenários, três repetições, zero retries), 28/28 testes unitários de componente/navegação. CI remoto do novo head deve ser conferido separadamente. Nenhuma suite completa foi disparada manualmente. O uso inicial de pnpm tentou verificar dependências e abortou sem TTY; a execução final usou os binários instalados diretamente, sem reinstalação.
+
+Esta correção funcional é posterior à referência 909f3d2f: não descrever o novo head como apenas documental. Autenticação hospedada e política de PII continuam pendentes; não há aprovação de merge/deployment.
+
+## Proposta de política de recuperação — aguarda aceite
+
+Escopo proposto: validar recuperabilidade em destino descartável Supabase-equivalente PG17, preferindo restore gerenciado quando disponível. Não restaurar no PostgreSQL legado 5434 nem publicar o destino. Operador responsável: proprietário do projeto, com acesso exclusivo, armazenamento/volume criptografados e sem sincronização externa. Credenciais fora de Git/logs.
+
+Antes da execução, registrar autorização explícita para PII, destino, operador e prazo de retenção. Proposta de prazo: apagar somente a cópia temporária de ensaio e o volume até 24 horas após concluir/abortar o teste; conservar o backup original segundo sua política vigente, sem exclusão automática. O aceite desta proposta não autoriza por si só o acesso aos dados.
+
+Critérios de sucesso: hash/TOC válidos; restaurar em transação/procedimento compatível; classificar todos os erros; verificar migrations, constraints, RLS, privilégios e contagens sem expor conteúdo pessoal. Não considerar exit 1 com erros ignorados como prova de restauração integral. Registrar tempo efetivo de recuperação e janela do backup; RTO/RPO ainda não medidos. Falha em qualquer critério mantém NO-GO e a origem intacta. Encerrar acessos e confirmar descarte autorizado da cópia/volume ao final.
+
+Smoke hospedado proposto, também sem execução nesta etapa: duas contas sintéticas no domínio aprovado, login/sessão/refresh/logout, isolamento e V2, sem providers pagos; evidência sem tokens/PII. Exige autorização separada para o ambiente e não implica merge, publicação ou expansão do beta.
