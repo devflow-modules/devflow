@@ -177,7 +177,7 @@ const PHRASE_SPECS: {
   {
     id: "shipped-llm-features",
     pattern:
-      /\bshipped\s+llm[-\s]?powered\s+features?\b|\bllm[-\s]?powered\s+features?\s+to\s+real\s+users\b|\bhands[-\s]?on\s+experience\b[^.?\n]{0,80}\bllms?\b|\bexperience\s+(?:delivering|shipping)\s+[^.?\n]{0,80}\b(?:llms?|gen(?:erative)?\s*ai|ai[-\s]?powered)\b/i,
+      /\bshipped\s+(?:an?\s+)?llm[-\s]?powered\s+features?\b|\bllm[-\s]?powered\s+features?\s+to\s+real\s+users\b|\bhands[-\s]?on\s+experience\b[^.?\n]{0,80}\bllms?\b|\bexperience\s+(?:delivering|shipping)\s+[^.?\n]{0,80}\b(?:llms?|gen(?:erative)?\s*ai|ai[-\s]?powered)\b/i,
     label: "Shipped LLM-powered features",
     category: "ai",
     requirementType: "experience",
@@ -264,6 +264,46 @@ function contextInRequiredSection(text: string, matchIndex: number): boolean {
   if (contextIsPreferred(text, matchIndex)) return false;
   const { lastRequired, lastPreferred } = sectionBounds(text, matchIndex);
   return lastRequired >= 0 && lastRequired > lastPreferred;
+}
+
+function lineAt(text: string, index: number): string {
+  const lineStart = text.lastIndexOf("\n", index) + 1;
+  const lineEnd = text.indexOf("\n", index);
+  return text.slice(lineStart, lineEnd === -1 ? text.length : lineEnd);
+}
+
+/** A delimiter-separated tool list is not a requirement sentence. */
+function isStackInventoryLine(line: string): boolean {
+  if (!/\b(?:our\s+)?tech\s+stack\b|\bour\s+stack\b|\bstack\s*:/i.test(line)) return false;
+  return !/\b(?:experience|required|must|proficient|hands-on|expertise|you(?:'|’)ll)\b/i.test(line);
+}
+
+function stackInventoryAiOccurrencePattern(skill: string): RegExp | undefined {
+  const folded = normalizeJobTextForIntel(skill);
+  if (folded === "llm") return /\bllms?\b/gi;
+  if (folded === "embeddings") return /\bembeddings?\b/gi;
+  return undefined;
+}
+
+function appearsOutsideStackInventory(text: string, skill: string): boolean {
+  const pattern = stackInventoryAiOccurrencePattern(skill);
+  if (!pattern) return true;
+  let saw = false;
+  for (const match of text.matchAll(pattern)) {
+    saw = true;
+    if (!isStackInventoryLine(lineAt(text, match.index ?? 0))) return true;
+  }
+  return !saw;
+}
+
+function firstScoringPhraseMatch(spec: { id: string; pattern: RegExp }, text: string): RegExpMatchArray | undefined {
+  const flags = spec.pattern.flags.includes("g") ? spec.pattern.flags : `${spec.pattern.flags}g`;
+  const re = new RegExp(spec.pattern.source, flags);
+  for (const match of text.matchAll(re)) {
+    if (spec.id === "llm-apis-embeddings" && isStackInventoryLine(lineAt(text, match.index ?? 0))) continue;
+    return match;
+  }
+  return undefined;
 }
 
 const SYSTEMS_LANG_ALT =
@@ -470,7 +510,7 @@ export function extractJobRequirements(jobText: string, options: { title?: strin
 
   PHRASE_SPECS.forEach((spec, index) => {
     spec.pattern.lastIndex = 0;
-    const match = spec.pattern.exec(text);
+    const match = spec.id === "llm-apis-embeddings" ? firstScoringPhraseMatch(spec, text) : spec.pattern.exec(text);
     if (!match) return;
     const yearsFromPhrase = match[1] && /^\d+$/.test(match[1]) ? Number(match[1]) : undefined;
     const minYears = yearsFromPhrase ?? spec.minYears ?? yearsNear(text, spec.skillHint ?? spec.label);
@@ -539,6 +579,7 @@ export function extractJobRequirements(jobText: string, options: { title?: strin
   }
 
   for (const skill of intel.detectedSkills) {
+    if (!appearsOutsideStackInventory(text, skill)) continue;
     const key = `skill:${normalizeJobTextForIntel(skill)}`;
     if (skill.toLowerCase() === "aws" && claimed.has("aws-architecture-years")) continue;
     if (skill.toLowerCase() === "python" && (claimed.has("python-backend-years") || claimed.has("senior-python-backend"))) {

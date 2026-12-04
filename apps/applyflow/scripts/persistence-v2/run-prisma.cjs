@@ -36,23 +36,28 @@ function isMutatingPrismaCommand(args) {
   );
 }
 
+const REMOTE_DB_MARKERS = ["qygwhuwvilkekfkgoizb", "pooler.supabase.com", ".supabase.co", ".supabase.com"];
+
 function assertLocalDbForMutatingCommands(args) {
   if (!isMutatingPrismaCommand(args)) return;
 
-  const host = hostnameOf(process.env.DATABASE_URL);
-  if (!SAFE_HOSTS.has(host)) {
-    console.error(
-      JSON.stringify({
-        ok: false,
-        error: "prisma_mutating_command_refused_non_local_database",
-        hostKind:
-          host.includes("supabase") || host.includes("pooler")
-            ? "remote_pooler_or_supabase"
-            : "remote_or_unparseable",
-        hint: "Use pnpm db:migrate (force-local) against Docker 127.0.0.1:5434. Refusing to continue.",
-      }),
-    );
-    process.exit(1);
+  for (const name of ["DATABASE_URL", "DIRECT_URL"]) {
+    const raw = process.env[name];
+    if (!raw || !String(raw).trim()) continue;
+    const host = hostnameOf(raw);
+    const remoteMarker = REMOTE_DB_MARKERS.some((marker) => String(raw).includes(marker));
+    if (remoteMarker || !SAFE_HOSTS.has(host)) {
+      console.error(
+        JSON.stringify({
+          ok: false,
+          error: "prisma_mutating_command_refused_non_local_database",
+          variable: name,
+          hostKind: remoteMarker ? "remote_pooler_or_supabase" : "remote_or_unparseable",
+          hint: "Use pnpm db:migrate (force-local) against Docker 127.0.0.1:5434. Refusing to continue.",
+        }),
+      );
+      process.exit(1);
+    }
   }
 }
 

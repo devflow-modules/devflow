@@ -38,6 +38,15 @@ describe("ApplyFlow DB target guard", () => {
     expect(report.reason).toBe("production_project_denylisted");
   });
 
+  it("B2: a direct URL alone is classified and cannot hide a remote target", () => {
+    const report = classifyApplyFlowDbTarget({
+      DIRECT_URL: `postgresql://postgres.${APPLYFLOW_PRODUCTION_SUPABASE_PROJECT_REF}:x@${APPLYFLOW_PRODUCTION_SUPABASE_HOST}:5432/postgres`,
+    });
+    expect(report.kind).toBe("production");
+    expect(report.allowedForDestructiveTests).toBe(false);
+    expect(report.dbHost).toBe(APPLYFLOW_PRODUCTION_SUPABASE_HOST);
+  });
+
   it("C: rejects unknown remote PostgreSQL", () => {
     const report = classifyApplyFlowDbTarget({
       DATABASE_URL: "postgresql://user:pass@db.example-corp.internal:5432/applyflow",
