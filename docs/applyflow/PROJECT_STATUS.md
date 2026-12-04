@@ -9,7 +9,36 @@ Esta página descreve o **release candidate** composto a partir de `origin/produ
 | Linha | SHA | Nota |
 | --- | --- | --- |
 | Base `origin/production` | `3d01ba24fe514abf9bda60b77f669484240e42c3` | Deploy Production ativo conhecido |
-| Release candidate (esta branch) | tip local da branch | Autoridade: git rev-parse HEAD após validação |
+| Release candidate (esta branch) | tip local (`git rev-parse HEAD`) | Autoridade do tip após validação |
+| `origin/main` (referência) | `782b3eaf88e77cc3036e86d22aad1b47475e1c8d` | Patches já em main; RC não é merge integral de main |
+
+Patches incorporados no candidato:
+
+| Origem | Tema | No RC |
+| --- | --- | --- |
+| #303 | Guards / isolamento local | Sim |
+| #304 | Inventário de stack ≠ LLM obrigatório | Sim |
+| #305 | Documentação de baseline / RC | Sim (sem bump da extensão) |
+| #306 | `devflow-vercel-ignore` + wrapper ApplyFlow | Sim |
+| Extensão 0.2.1 | Host / packaging | **Excluída** — permanece `0.2.0` como em production |
+| #273 | CI `pull_request` → `production` | Preservado (workflow de production intacto) |
+
+## 2. Estágio do produto
+
+Beta fechado por convite, capacidade **10–50**. Cadastro público não aprovado. SaaS pago não aprovado.
+
+O candidato local **não** autoriza convite, smoke remoto, migration remota nem troca de alias.
+
+## 3. Escopo do candidato
+
+| Área | Presente no RC | Publicado |
+| --- | --- | --- |
+| Guards de DB/local/test | Sim | Não |
+| Matching / LLM obrigatório | Sim | Não |
+| Scripts ignore ApplyFlow + shared | Sim | Não (config Vercel ApplyFlow já aponta ao wrapper) |
+| Docs operacionais | Sim | Não |
+| Extensão 0.2.1 | Não | N/A |
+| Mudanças WhatsApp / Financeiro / Portal app | Não | N/A |
 
 ## 4. Schema e migrations
 
