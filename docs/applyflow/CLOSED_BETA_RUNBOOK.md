@@ -87,10 +87,12 @@ Production mutations require explicit dual gates (`--production` + host fingerpr
 - [x] `pnpm test:e2e:v2` green (isolated Postgres)
 - [x] TheirStack OFF
 - [x] `pnpm beta:check` acceptable (strict still warns backup cadence by design on `18cf6620`; pre-deploy dump validated separately)
-- [x] Backup confirmed (Phase 12C pre-deploy custom dump + SHA-256)
+- [x] Backup confirmed (Phase 12C pre-deploy custom dump + SHA-256). That 2026-10-02 record does not cover later schema or data changes. The 2026-10-21 check did not find the dump file.
 - [ ] Pilot accounts explicit (Cohort 1 — Phase 13 wave 1; see `COHORT1_OPERATOR_LOG.md`)
 - [x] Commit SHA noted — Production `18cf6620`
 - [x] Rollback target known — `d9e88981`
+
+The checked rows record the 2026-10-02 baseline (`18cf6620`). They were not re-executed on 2026-12-02. `origin/production` is now `3d01ba24fe514abf9bda60b77f669484240e42c3`. Cohort invites stay open in `COHORT1_OPERATOR_LOG.md`.
 
 ---
 

@@ -3,6 +3,8 @@
 > Historical / aspirational notes. **Authoritative release status:** invite-only **10–50 closed beta** — [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md).
 > Do not treat this file as the current product backlog of record.
 
+> Dated operational backlog: [`PROJECT_STATUS.md`](./PROJECT_STATUS.md). Historical ideas below are not delivery commitments.
+
 ## Concluído (resumo)
 
 - Parser e classificação LinkedIn Easy Apply (`applyflow-linkedin` + fixtures).

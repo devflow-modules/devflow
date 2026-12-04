@@ -6,6 +6,8 @@ Authoritative docs for the ApplyFlow product in this monorepo.
 
 **Current release:** invite-only **10–50 user closed beta**. Public signup **not** approved.
 
+**Current implementation review and action backlog:** [`PROJECT_STATUS.md`](./PROJECT_STATUS.md) (2026-12-04; SHAs of `main` and `production`, integrated patches on `main`, and Production ApplyFlow still unpublished for those patches).
+
 ## Public / portfolio
 
 | Document | Purpose |
@@ -21,7 +23,6 @@ Authoritative docs for the ApplyFlow product in this monorepo.
 | [`APPLICATION_LIFECYCLE.md`](./APPLICATION_LIFECYCLE.md) | Canonical lifecycle + Job sync |
 | [`PRIVACY_SECURITY.md`](./PRIVACY_SECURITY.md) | Engineering privacy / security model |
 | [`TESTING.md`](./TESTING.md) | Vitest, E2E, CI baseline |
-| [`CI_BRANCH_PROTECTION_PLAN.md`](./CI_BRANCH_PROTECTION_PLAN.md) | Main required-check proposal (not applied) |
 
 ## Operations / maintainer
 
@@ -31,11 +32,11 @@ Authoritative docs for the ApplyFlow product in this monorepo.
 | [`CLOSED_BETA_RUNBOOK.md`](./CLOSED_BETA_RUNBOOK.md) | Invite, backup, rollback, incidents |
 | [`BACKUP_RESTORE.md`](./BACKUP_RESTORE.md) | Drill + closed-beta cadence |
 | [`LOCAL_ENVIRONMENT.md`](./LOCAL_ENVIRONMENT.md) | Local Docker isolation and test guards |
+| [`../operations/CROSS_PRODUCT_DEPLOYMENT_ISOLATION.md`](../operations/CROSS_PRODUCT_DEPLOYMENT_ISOLATION.md) | Monorepo deployment isolation governance |
 | [`PERSISTENCE_V2.md`](./PERSISTENCE_V2.md) | V2 persistence deep reference |
 | [`DATA_LOCALITY.md`](./DATA_LOCALITY.md) | Local vs account inventory (corrected; versioned by checkout/PR) |
 | [`PERSISTENCE_V2_FIRST_PRODUCTION_PILOT_RUNBOOK.md`](./PERSISTENCE_V2_FIRST_PRODUCTION_PILOT_RUNBOOK.md) | Pilot operator depth |
 | [`PERSISTENCE_V2_MIGRATION_RUNBOOK.md`](./PERSISTENCE_V2_MIGRATION_RUNBOOK.md) | V1→V2 migration ops |
-| [`releases/V2_QA_PILOT.md`](./releases/V2_QA_PILOT.md) | Canonical QA pilot release consolidation (sanitized) |
 
 ## Internal / career
 
