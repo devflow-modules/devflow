@@ -76,8 +76,71 @@ Evidência (`applyflow-local-auth-restore-*.json`):
 Limitações:
 
 - Camada GoTrue/`@supabase/supabase-js` validada (mesmo contrato de `signInWithPassword` do login ApplyFlow).
-- Cookies SSR do Next (`@supabase/ssr` + middleware) **não** foram exercitados com boot do app nesta sessão.
 - **Auth hospedada** (redirects OAuth, cookies de domínio Production): **PENDING** — aprovação local ≠ configuração cloud.
+
+## Auth real via ApplyFlow + Persistência V2 via app
+
+**PASS** — `next dev` (Next 16.1.6, webpack) em `127.0.0.1:3011` contra o Supabase local `applyflow-local-iso`; sessões obtidas **só** pela UI oficial (`/login` → "Create account" / "Sign in"; logout por `data-testid="applyflow-logout"`). Sem mocks, cookies fabricados ou `APPLYFLOW_E2E*`.
+
+Configuração de teste (env do processo; `.env.local` **não** alterado; launcher fora do Git):
+
+| Variável | Valor |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` / publishable key | stack local `127.0.0.1:54321` |
+| `DATABASE_URL` / `DIRECT_URL` | DB local `127.0.0.1:54322` (guard `safe_local`) |
+| `APPLYFLOW_DB_TARGET` | `local` |
+| `APPLYFLOW_PERSISTENCE_V2` | `true` |
+| `APPLYFLOW_PERSISTENCE_V2_ROLLOUT_ACCOUNTS` | IDs das 3 contas sintéticas |
+| `NEXT_PUBLIC_APPLYFLOW_URL` | `http://127.0.0.1:3011` (allowlist same-origin) |
+| Providers pagos / Sentry / Stripe / Nango / LLM / TheirStack | desligados ou vazios; `VERCEL*` removidas |
+
+Elegibilidade: contas A e B → `pilotEligible=true` pelo CLI oficial `scripts/persistence-v2/pilot-cli.ts` (`status` → `grant --confirm`, alvo `safe_local`); C permanece não elegível. Nenhum registro criado por SQL.
+
+Fase 1 (6/6 PASS): `/me` e `/jobs` sem sessão → 401; signup de A/B/C pela UI (`POST /auth/v1/signup` 200); primeiro `/me` → 200 `v1` / `rollout_excluded` / `v1_local` (upsert da conta pelo app).
+
+Fase 2 (30/30 PASS, execução final):
+
+| Gate | Rota | Método | Esperado | Observado |
+| --- | --- | --- | --- | --- |
+| Senha errada | `/login` | UI | alerta, sem sessão | alerta; 0 cookies `sb`; `/me` 401 |
+| Cookie SSR | `/login` → `/account` | UI | cookie `sb-*-auth-token` | `sb-127-auth-token*`, `SameSite=Lax`, `path=/` |
+| Sessão no servidor | `/api/applyflow/v2/me` | GET | 200, conta A | 200 `599c635b…` `v2_active` / `canonical_v2` |
+| Recuperação de sessão | `/me` em nova aba | GET | 200 | 200 |
+| Antes da ativação | `/api/applyflow/v2/jobs` | GET | 403 `persistence_v2_migration_required` | 403 (execução anterior, antes da ativação de A) |
+| Ativação A / B | `/api/applyflow/v2/activate` | POST | 200 `v2_active` | 200 (ativação em execução anterior; final `already_active`) |
+| Modo pós-ativação | `/me` | GET | `v2_active` / `v2_cloud` | `v2_active` / `v2_cloud` |
+| Criar job | `/api/applyflow/v2/jobs` | POST | 201 | 201 `version=1` |
+| Ler job | `/api/applyflow/v2/jobs/:id` | GET | 200 | 200 |
+| Atualizar job | `/api/applyflow/v2/jobs/:id` | PATCH | 200, versão +1 | 200 `version=2` |
+| Application ligada ao job | `/api/applyflow/v2/applications` | POST | 201 | 201 `status=reviewing` |
+| Persistência após reload | `/jobs` + `/applications` | GET | dados atualizados | job atualizado + application com `sourceJobId` |
+| Duas contas | `/me` A e B em paralelo | GET | contas distintas | `599c635b…` ≠ `8bce89c8…` |
+| Isolamento listas | `/jobs`, `/applications` como B | GET | sem dados de A | 200, `hasA=false` |
+| Leitura cruzada | `/jobs/:id`, `/applications/:id` de A como B | GET | 404 | 404 / 404 |
+| Mutação cruzada | PATCH em job/application de A como B | PATCH | 403/404 | 404 / 404 |
+| A inalterado | `/jobs` como A | GET | título de A preservado, job de B invisível | preservado; `seesB=false` |
+| Logout | `/account` → "Sair" | UI | cookies limpos; 401 | 0 cookies `sb`; `/me` 401; `/jobs` 401 |
+| Logout isolado | `/me` como B | GET | 200 | 200 |
+| Conta não elegível C | `/me` | GET | `v1` / `not_eligible` | `v1` / `not_eligible` |
+| C sem V2 | `/jobs`, `/activate` | GET/POST | 403 | 403 `persistence_v2_not_eligible` (ambos) |
+| CSRF cross-origin | `/jobs` com `Origin` externo | POST | 403 `csrf_rejected` | 403; B continua autenticado |
+
+Higiene: processo Next sem conexões TCP não-loopback durante o teste; log do servidor sem chaves, JWT, connection strings ou marcador Production; 0 erros. Next parado ao final; Supabase local mantido.
+
+Falhas intermediárias (todas do driver de teste, nenhuma do produto): preenchimento antes da hidratação, `waitForURL` casando `?next=/account`, `Failed to fetch` por recompilação do dev server (servidor registrou 200), payload `jobMatch` inválido (400 `invalid_payload` correto), clique de logout antes da hidratação.
+
+## Classificação das evidências
+
+| Evidência | Estado |
+| --- | --- |
+| Auth via API Supabase (GoTrue local) | **PASS** |
+| Auth via ApplyFlow (UI, cookies SSR, middleware, logout) | **PASS** (local) |
+| V2 via app (`/api/applyflow/v2/*`) | **PASS** (local) |
+| Isolamento por sessão real | **PASS** (local) |
+| Restore sintético dos objetos ApplyFlow | **PASS com ressalvas** (warnings de plataforma) |
+| Restore integral da plataforma Supabase | **não comprovado** |
+| Restore Production com PII | **PENDING** |
+| Auth hospedada (domínio Production, redirects) | **PENDING** |
 
 ## Backup e restore sintéticos
 
@@ -114,14 +177,27 @@ Plano técnico (só após aprovação): preferir restore managed Supabase; se l�
 
 | Camada | Estado |
 | --- | --- |
-| A. Publicar branch de release (já existe local) | OK |
-| B. Abrir **PR draft** contra `production` | **GO** (não cria bloqueador artificial; schema+backup+auth local+restore sintético) |
+| A. Publicar branch de release | OK (`origin/release/applyflow-security-matching-baseline-production`) |
+| B. **PR draft** contra `production` | OK — [#311](https://github.com/devflow-modules/devflow/pull/311) (draft, sem auto-merge) |
 | C. Merge em `production` | **NO-GO** até aceite explícito de restore-PII policy + auth hospedada/smoke |
 | D. Publicação e smoke remoto | **NO-GO** |
 | E. Expansão do beta / coorte | **NO-GO** |
 | Extensão 0.2.1 | track separado (fora deste RC) |
 | Rollback | procedimento de alias/hold anterior permanece documentado; não exercitado aqui |
-| Smoke remoto | não executado (sem deploy) |
+| Smoke remoto | não executado (sem deploy Production) |
+
+## Preflight do PR (2026-12-04)
+
+| Item | Resultado |
+| --- | --- |
+| Diff `origin/production...HEAD` | 27 arquivos: `apps/applyflow`, `packages/applyflow-core`, `docs/applyflow`, `docs/operations`, scripts de ignore Vercel |
+| Outros produtos / extensão | sem mudanças; extensão `0.2.0` |
+| Env, dumps, credenciais | nenhum arquivo versionado |
+| CI (`ci.yml`, `pull_request` → `production`) | `test-applyflow` com Postgres de serviço descartável; build com host `*.invalid` |
+| Previews do PR | ApplyFlow e WhatsApp: GitHub deployments `Preview – …` (`production_environment=false`); Portal e Financeiro cancelados pelo Ignored Build Step |
+| Preview ApplyFlow e banco | `runtime-db-guard` nega DB fora de `production` na Vercel |
+| Production Branch Vercel | ApplyFlow `production`; WhatsApp / Financeiro / Portal `main` |
+| Aliases Production | inalterados (WhatsApp, ApplyFlow, Financeiro, Portal = deployments do snapshot anterior) |
 
 ## Procedimento reproduzível (local)
 
@@ -142,7 +218,7 @@ Parar stack (quando apropriado): `npx supabase@2.65.3 stop` no workdir isolado. 
 
 ## GO/NO-GO
 
-- **PR draft:** **GO**
-- **Merge / publicação / smoke / beta:** **NO-GO**
+- **PR draft:** **GO** (aberto: [#311](https://github.com/devflow-modules/devflow/pull/311))
+- **Merge / publicação / smoke / beta:** **NO-GO** — pendentes: auth hospedada, política de restore com PII, smoke remoto
 
-RC funcional `909f3d2f` preservado; nenhum ambiente remoto alterado nesta execução.
+RC funcional `909f3d2f` preservado; mutações apenas no Supabase local (contas e registros sintéticos, grant de pilot local); nenhum ambiente Production alterado.
