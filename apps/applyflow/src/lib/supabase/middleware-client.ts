@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { resolveApplyFlowSupabasePublicConfig } from "@/lib/persistence-v2/env";
 
+import { resolveMiddlewareAuthCookieOptions } from "./auth-cookie-options";
+
 type CookieOption = { name: string; value: string; options?: Record<string, unknown> };
 
 /**
@@ -16,8 +18,10 @@ export async function updateSupabaseSession(request: NextRequest) {
   }
 
   let supabaseResponse = NextResponse.next({ request });
+  const cookieOptions = resolveMiddlewareAuthCookieOptions(request.nextUrl.protocol);
 
   const supabase = createServerClient(config.url, config.publishableKey, {
+    cookieOptions,
     cookies: {
       getAll() {
         return request.cookies.getAll();
