@@ -4,6 +4,8 @@
 
 **Not approved:** public signup · paid multi-tenant production SaaS.
 
+**Evidence boundary (2026-12-02):** the approval below remains the historical closed-beta decision. It is not a fresh deployment check. Local `main` is `cceb4d4542fe3d822ca197153ba7de7c649463df` and local `production` is `3d01ba24fe514abf9bda60b77f669484240e42c3`. App and `@devflow/applyflow-core` trees match across those tips except CI/governance files. The extension tree does not: `main` is 0.2.1 with the canonical production origin; `production` is 0.2.0 without that host permission. Shared activation and live cohort counts were not re-queried. See [`PROJECT_STATUS.md`](./PROJECT_STATUS.md).
+
 Related: [`CLOSED_BETA_RUNBOOK.md`](./CLOSED_BETA_RUNBOOK.md) · [`BACKUP_RESTORE.md`](./BACKUP_RESTORE.md) · [`TESTING.md`](./TESTING.md) · [`PRIVACY_SECURITY.md`](./PRIVACY_SECURITY.md)
 
 ---
@@ -75,8 +77,8 @@ Preflight: `pnpm --filter applyflow beta:check`
 ## Known accepted risks (closed beta)
 
 - TheirStack unavailable on shared hosts (intentional)
-- No server-authoritative lifecycle event timeline
-- Resume/profile largely local-first even in V2
+- Complete lifecycle timeline UX is not established by this release evidence; current code records transition events transactionally
+- Profile/contact cloud persistence exists in current code; availability depends on personal schema, runtime gates and the deployed version
 - Manual backup ownership if PITR not verified
 - Process-local TheirStack quota is not multi-instance safe (when enabled personally)
 - Invite-only Origin/SameSite posture vs full CSRF tokens

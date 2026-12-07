@@ -131,6 +131,16 @@ test.describe("Oportunidades return focus", () => {
   });
 
   test("filter fallback focuses decision control when anchored job is hidden", async ({ page }) => {
+    // Expose pre-hydration focus races on fast developer machines too.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.addInitScript(() => {
+      document.addEventListener("focusin", (event) => {
+        if ((event.target as HTMLElement)?.getAttribute("data-testid") === "job-inbox-primary-cta-job_focus_stretch_1") {
+          document.documentElement.dataset.hiddenAnchorFocused = "true";
+        }
+      });
+    });
     await e2eLogin(page.request);
     await seedLocalResume(page);
     await seedQueueJobs(page);
@@ -155,6 +165,7 @@ test.describe("Oportunidades return focus", () => {
     await expect
       .poll(async () => focusedTestId(page), { timeout: 10_000 })
       .toBe("job-queue-filter-decision");
+    expect(await page.evaluate(() => document.documentElement.dataset.hiddenAnchorFocused)).toBeUndefined();
   });
 
   test("direct detail entry keeps normal keyboard navigation on return", async ({ page }) => {
